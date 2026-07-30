@@ -18,8 +18,8 @@ const SUSPICIOUS_PAYLOADS = [
   { payload: "GET /profile?user=<script>alert('xss')</script> HTTP/1.1", match: "XSS - script tag" }
 ];
 
-async function seedDemoData() {
-  console.log('Seeding demo data to', BACKEND_URL);
+async function run() {
+  console.log('Seeding data to', BACKEND_URL);
   let totalFlows = 0;
 
   // Session 1: Normal traffic (10 min ago)
@@ -48,7 +48,7 @@ async function seedDemoData() {
 
   try {
     const r1 = await axios.post(`${BACKEND_URL}/api/ingest/flows`,
-      { session: { fileName: 'demo-normal.pcap', capturedAtStart: ts(10), capturedAtEnd: ts(9.5), packetCount: normalFlows.length }, flows: normalFlows },
+      { session: { fileName: 'sample-normal.pcap', capturedAtStart: ts(10), capturedAtEnd: ts(9.5), packetCount: normalFlows.length }, flows: normalFlows },
       { headers: { 'X-Ingestion-Key': INGESTION_API_KEY }, timeout: 15000 });
     totalFlows += normalFlows.length;
     console.log(`  ${normalFlows.length} flows inserted`);
@@ -69,7 +69,7 @@ async function seedDemoData() {
 
   try {
     const r2 = await axios.post(`${BACKEND_URL}/api/ingest/flows`,
-      { session: { fileName: 'demo-scan.pcap', capturedAtStart: ts(5), capturedAtEnd: ts(4.9), packetCount: scanFlows.length }, flows: scanFlows },
+      { session: { fileName: 'sample-scan.pcap', capturedAtStart: ts(5), capturedAtEnd: ts(4.9), packetCount: scanFlows.length }, flows: scanFlows },
       { headers: { 'X-Ingestion-Key': INGESTION_API_KEY }, timeout: 15000 });
     totalFlows += scanFlows.length;
     console.log(`  ${scanFlows.length} flows inserted (port scan)`);
@@ -88,7 +88,7 @@ async function seedDemoData() {
 
   try {
     const r3 = await axios.post(`${BACKEND_URL}/api/ingest/flows`,
-      { session: { fileName: 'demo-synflood.pcap', capturedAtStart: ts(3), capturedAtEnd: ts(2.9), packetCount: synFlows.length }, flows: synFlows },
+      { session: { fileName: 'sample-synflood.pcap', capturedAtStart: ts(3), capturedAtEnd: ts(2.9), packetCount: synFlows.length }, flows: synFlows },
       { headers: { 'X-Ingestion-Key': INGESTION_API_KEY }, timeout: 15000 });
     totalFlows += synFlows.length;
     console.log(`  ${synFlows.length} flows inserted (SYN flood)`);
@@ -107,7 +107,7 @@ async function seedDemoData() {
 
   try {
     const r4 = await axios.post(`${BACKEND_URL}/api/ingest/flows`,
-      { session: { fileName: 'demo-icmpflood.pcap', capturedAtStart: ts(2), capturedAtEnd: ts(1.9), packetCount: icmpFlows.length }, flows: icmpFlows },
+      { session: { fileName: 'sample-icmpflood.pcap', capturedAtStart: ts(2), capturedAtEnd: ts(1.9), packetCount: icmpFlows.length }, flows: icmpFlows },
       { headers: { 'X-Ingestion-Key': INGESTION_API_KEY }, timeout: 15000 });
     totalFlows += icmpFlows.length;
     console.log(`  ${icmpFlows.length} flows inserted (ICMP flood)`);
@@ -127,7 +127,7 @@ async function seedDemoData() {
 
   try {
     const r5 = await axios.post(`${BACKEND_URL}/api/ingest/flows`,
-      { session: { fileName: 'demo-suspicious.pcap', capturedAtStart: ts(1), capturedAtEnd: ts(0.9), packetCount: suspectFlows.length }, flows: suspectFlows },
+      { session: { fileName: 'sample-suspicious.pcap', capturedAtStart: ts(1), capturedAtEnd: ts(0.9), packetCount: suspectFlows.length }, flows: suspectFlows },
       { headers: { 'X-Ingestion-Key': INGESTION_API_KEY }, timeout: 15000 });
     totalFlows += suspectFlows.length;
     console.log(`  ${suspectFlows.length} flows inserted (suspicious payload)`);
@@ -138,7 +138,7 @@ async function seedDemoData() {
   console.log('\nAlerts will fire automatically via detection engine after each batch.');
 }
 
-seedDemoData().catch(err => {
+run().catch(err => {
   console.error('Fatal:', err.message);
   process.exit(1);
 });

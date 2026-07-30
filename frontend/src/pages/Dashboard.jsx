@@ -5,7 +5,7 @@ import AlertFeed from '../components/AlertFeed';
 import TopTalkers from '../components/TopTalkers';
 import IngestionHealth from '../components/IngestionHealth';
 import { SeverityBadge, TypeBadge } from '../components/AlertBadge';
-import DemoSeedButton from '../components/DemoSeedButton';
+import SeedButton from '../components/SeedButton';
 
 export default function Dashboard() {
   const { alerts: liveAlerts, connected } = useSocket();
@@ -29,7 +29,7 @@ export default function Dashboard() {
         </span>
       </div>
 
-      <DemoSeedButton />
+      <SeedButton apiBase="" />
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div className="bg-slate-800 rounded-lg border border-slate-700 p-4">
