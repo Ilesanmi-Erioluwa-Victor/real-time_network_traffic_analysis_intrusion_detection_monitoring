@@ -18,18 +18,18 @@ async function create(alert) {
   return { ...doc, _id: result.insertedId };
 }
 
-async function query(filters = {}, limit = 100) {
+async function query(filters = {}, limit = 100, skip = 0) {
   const db = await getDB();
   const query = {};
   if (filters.type) query.type = filters.type;
   if (filters.severity) query.severity = filters.severity;
   if (filters.status) query.status = filters.status;
   if (filters.sourceIp) query.sourceIp = filters.sourceIp;
-  return db.collection(COLLECTION)
-    .find(query)
-    .sort({ detectedAt: -1 })
-    .limit(Math.min(limit, 500))
-    .toArray();
+  const [items, total] = await Promise.all([
+    db.collection(COLLECTION).find(query).sort({ detectedAt: -1 }).skip(skip).limit(Math.min(limit, 500)).toArray(),
+    db.collection(COLLECTION).countDocuments(query)
+  ]);
+  return { items, total };
 }
 
 async function getById(id) {

@@ -1,23 +1,25 @@
 import { useState, useEffect } from 'react';
-import { getAlerts, getAlertSummary, getTopTalkers } from '../services/api';
+import { getAlertSummary } from '../services/api';
 import { useSocket } from '../hooks/useSocket';
+import { useAlerts } from '../hooks/useAlerts';
 import AlertFeed from '../components/AlertFeed';
 import TopTalkers from '../components/TopTalkers';
 import IngestionHealth from '../components/IngestionHealth';
-import { SeverityBadge, TypeBadge } from '../components/AlertBadge';
+import { TypeBadge } from '../components/AlertBadge';
 import SeedButton from '../components/SeedButton';
 
 export default function Dashboard() {
   const { alerts: liveAlerts, connected } = useSocket();
   const [summary, setSummary] = useState(null);
-  const [recentAlerts, setRecentAlerts] = useState([]);
+  const { alerts: fetchedAlerts, loading, loadMore, hasMore, total } = useAlerts();
 
   useEffect(() => {
     getAlertSummary().then(setSummary).catch(() => {});
-    getAlerts({ limit: 10 }).then(d => setRecentAlerts(d.alerts || [])).catch(() => {});
   }, []);
 
-  const displayAlerts = liveAlerts.length > 0 ? liveAlerts.slice(0, 5) : recentAlerts.slice(0, 5);
+  const displayAlerts = liveAlerts.length > 0
+    ? [...liveAlerts.slice(0, 5), ...fetchedAlerts.filter(a => !liveAlerts.some(l => l._id === a._id))].slice(0, 50)
+    : fetchedAlerts;
 
   return (
     <div className="space-y-6">
@@ -53,8 +55,18 @@ export default function Dashboard() {
       </div>
 
       <div>
-        <h3 className="text-sm font-medium text-slate-400 mb-3">Recent Alerts</h3>
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-sm font-medium text-slate-400">Recent Alerts</h3>
+          {total > 0 && <span className="text-xs text-slate-500">{displayAlerts.length} of {total}</span>}
+        </div>
         <AlertFeed alerts={displayAlerts} />
+        {hasMore && (
+          <div className="text-center mt-4">
+            <button onClick={loadMore} disabled={loading} className="px-6 py-2 bg-slate-700 hover:bg-slate-600 disabled:bg-slate-800 rounded text-sm text-slate-300 transition-colors">
+              {loading ? 'Loading...' : 'Load More'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

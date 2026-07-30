@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useFlows } from '../hooks/useFlows';
 
 export default function FlowExplorer() {
-  const { flows, loading, filters, setFilters } = useFlows();
+  const { flows, loading, filters, setFilters, loadMore, hasMore, total } = useFlows();
   const [localFilters, setLocalFilters] = useState({ srcIp: '', dstIp: '', protocol: '' });
 
   const handleSearch = (e) => {
@@ -16,6 +16,9 @@ export default function FlowExplorer() {
 
   return (
     <div>
+      <div className="flex items-center justify-between mb-2">
+        {total > 0 && <span className="text-xs text-slate-500">{flows.length} of {total} flows</span>}
+      </div>
       <form onSubmit={handleSearch} className="flex flex-wrap gap-2 mb-4">
         <input placeholder="Source IP" value={localFilters.srcIp} onChange={e => setLocalFilters(p => ({ ...p, srcIp: e.target.value }))} className="flex-1 min-w-[140px] px-3 py-2 bg-slate-800 border border-slate-600 rounded text-sm text-slate-200 placeholder-slate-500" />
         <input placeholder="Dest IP" value={localFilters.dstIp} onChange={e => setLocalFilters(p => ({ ...p, dstIp: e.target.value }))} className="flex-1 min-w-[140px] px-3 py-2 bg-slate-800 border border-slate-600 rounded text-sm text-slate-200 placeholder-slate-500" />
@@ -28,12 +31,12 @@ export default function FlowExplorer() {
         <button type="submit" className="px-4 py-2 bg-cyan-700 hover:bg-cyan-600 rounded text-sm text-white">Search</button>
       </form>
 
-      {loading ? (
+      {loading && flows.length === 0 ? (
         <p className="text-slate-500">Loading...</p>
       ) : flows.length === 0 ? (
         <p className="text-slate-500 text-center py-8">No flow records found</p>
       ) : (
-        <div className="overflow-auto">
+        <>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -62,7 +65,14 @@ export default function FlowExplorer() {
               </tbody>
             </table>
           </div>
-        </div>
+          {hasMore && (
+            <div className="text-center mt-4">
+              <button onClick={loadMore} disabled={loading} className="px-6 py-2 bg-slate-700 hover:bg-slate-600 disabled:bg-slate-800 rounded text-sm text-slate-300 transition-colors">
+                {loading ? 'Loading...' : 'Load More'}
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

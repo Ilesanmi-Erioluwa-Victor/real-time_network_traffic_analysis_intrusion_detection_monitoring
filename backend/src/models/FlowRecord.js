@@ -16,17 +16,17 @@ async function insertBatch(flows) {
   return { insertedCount: result.insertedCount };
 }
 
-async function query(filters = {}, limit = 100) {
+async function query(filters = {}, limit = 100, skip = 0) {
   const db = await getDB();
   const query = {};
   if (filters.srcIp) query.srcIp = filters.srcIp;
   if (filters.dstIp) query.dstIp = filters.dstIp;
   if (filters.protocol) query.protocol = filters.protocol;
-  return db.collection(COLLECTION)
-    .find(query)
-    .sort({ firstSeenAt: -1 })
-    .limit(Math.min(limit, 500))
-    .toArray();
+  const [items, total] = await Promise.all([
+    db.collection(COLLECTION).find(query).sort({ firstSeenAt: -1 }).skip(skip).limit(Math.min(limit, 500)).toArray(),
+    db.collection(COLLECTION).countDocuments(query)
+  ]);
+  return { items, total };
 }
 
 async function getRecentFlows(minutes = 5, limit = 200) {

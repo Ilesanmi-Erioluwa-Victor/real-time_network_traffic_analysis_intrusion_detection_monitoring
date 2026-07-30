@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { getAlerts, acknowledgeAlert, resolveAlert, markFalsePositive } from '../services/api';
 
 export function useAlerts(initialFilters = {}) {
@@ -6,13 +6,20 @@ export function useAlerts(initialFilters = {}) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [filters, setFilters] = useState(initialFilters);
+  const [total, setTotal] = useState(0);
+  const skipRef = useRef(0);
+  const limit = 20;
 
-  const fetchAlerts = useCallback(async () => {
+  const fetchAlerts = useCallback(async (append = false) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await getAlerts(filters);
-      setAlerts(data.alerts || []);
+      const skip = append ? skipRef.current : 0;
+      const params = { ...filters, limit, skip };
+      const data = await getAlerts(params);
+      setAlerts(prev => append ? [...prev, ...(data.alerts || [])] : (data.alerts || []));
+      setTotal(data.total || 0);
+      skipRef.current = append ? skip + limit : limit;
     } catch (err) {
       setError(err.response?.data?.error || err.message);
     } finally {
@@ -21,25 +28,33 @@ export function useAlerts(initialFilters = {}) {
   }, [filters]);
 
   useEffect(() => {
-    fetchAlerts();
-    const interval = setInterval(fetchAlerts, 10000);
+    skipRef.current = 0;
+    fetchAlerts(false);
+    const interval = setInterval(() => {
+      skipRef.current = 0;
+      fetchAlerts(false);
+    }, 10000);
     return () => clearInterval(interval);
   }, [fetchAlerts]);
 
+  const loadMore = useCallback(() => fetchAlerts(true), [fetchAlerts]);
+
   const acknowledge = useCallback(async (id) => {
     await acknowledgeAlert(id);
-    await fetchAlerts();
-  }, [fetchAlerts]);
+    setAlerts(prev => prev.map(a => a._id === id ? { ...a, status: 'acknowledged' } : a));
+  }, []);
 
   const resolve = useCallback(async (id, note) => {
     await resolveAlert(id, note);
-    await fetchAlerts();
-  }, [fetchAlerts]);
+    setAlerts(prev => prev.map(a => a._id === id ? { ...a, status: 'resolved', analystNote: note } : a));
+  }, []);
 
   const markFP = useCallback(async (id, note) => {
     await markFalsePositive(id, note);
-    await fetchAlerts();
-  }, [fetchAlerts]);
+    setAlerts(prev => prev.map(a => a._id === id ? { ...a, status: 'false_positive', analystNote: note } : a));
+  }, []);
 
-  return { alerts, loading, error, filters, setFilters, refetch: fetchAlerts, acknowledge, resolve, markFP };
+  const hasMore = alerts.length < total;
+
+  return { alerts, loading, error, filters, setFilters, refetch: () => { skipRef.current = 0; fetchAlerts(false); }, acknowledge, resolve, markFP, loadMore, hasMore, total };
 }

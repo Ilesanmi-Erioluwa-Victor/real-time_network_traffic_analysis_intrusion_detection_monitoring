@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { getFlows } from '../services/api';
 
 export function useFlows(initialFilters = {}) {
@@ -6,13 +6,20 @@ export function useFlows(initialFilters = {}) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [filters, setFilters] = useState(initialFilters);
+  const [total, setTotal] = useState(0);
+  const skipRef = useRef(0);
+  const limit = 20;
 
-  const fetchFlows = useCallback(async () => {
+  const fetchFlows = useCallback(async (append = false) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await getFlows(filters);
-      setFlows(data.flows || []);
+      const skip = append ? skipRef.current : 0;
+      const params = { ...filters, limit, skip };
+      const data = await getFlows(params);
+      setFlows(prev => append ? [...prev, ...(data.flows || [])] : (data.flows || []));
+      setTotal(data.total || 0);
+      skipRef.current = append ? skip + limit : limit;
     } catch (err) {
       setError(err.response?.data?.error || err.message);
     } finally {
@@ -21,10 +28,18 @@ export function useFlows(initialFilters = {}) {
   }, [filters]);
 
   useEffect(() => {
-    fetchFlows();
-    const interval = setInterval(fetchFlows, 10000);
+    skipRef.current = 0;
+    fetchFlows(false);
+    const interval = setInterval(() => {
+      skipRef.current = 0;
+      fetchFlows(false);
+    }, 10000);
     return () => clearInterval(interval);
   }, [fetchFlows]);
 
-  return { flows, loading, error, filters, setFilters, refetch: fetchFlows };
+  const loadMore = useCallback(() => fetchFlows(true), [fetchFlows]);
+
+  const hasMore = flows.length < total;
+
+  return { flows, loading, error, filters, setFilters, refetch: () => { skipRef.current = 0; fetchFlows(false); }, loadMore, hasMore, total };
 }

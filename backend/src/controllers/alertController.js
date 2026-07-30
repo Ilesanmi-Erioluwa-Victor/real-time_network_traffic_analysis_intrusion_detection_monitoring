@@ -8,10 +8,11 @@ async function getAlerts(req, res) {
     if (req.query.severity) filters.severity = req.query.severity;
     if (req.query.status) filters.status = req.query.status;
     if (req.query.sourceIp) filters.sourceIp = req.query.sourceIp;
-    const limit = parseInt(req.query.limit || '100', 10);
+    const limit = Math.min(parseInt(req.query.limit || '20', 10), 200);
+    const skip = parseInt(req.query.skip || '0', 10);
 
-    const alerts = await Alert.query(filters, limit);
-    res.json({ alerts, count: alerts.length });
+    const { items, total } = await Alert.query(filters, limit, skip);
+    res.json({ alerts: items, count: items.length, total, skip, limit });
   } catch (err) {
     console.error('Error fetching alerts:', err);
     res.status(500).json({ error: 'Failed to fetch alerts' });
