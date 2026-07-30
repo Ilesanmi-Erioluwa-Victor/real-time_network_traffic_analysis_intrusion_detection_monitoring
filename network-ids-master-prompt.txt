@@ -1,0 +1,541 @@
+========================================================================
+REAL-TIME NETWORK TRAFFIC ANALYSIS AND INTRUSION DETECTION MONITORING
+SYSTEM
+MASTER CODEX / OPENCODE IMPLEMENTATION PROMPT (Node.js + MongoDB)
+========================================================================
+
+LAWFUL USE NOTE — READ THIS FIRST
+--------------------------------------
+Only capture and analyze traffic on a network you own or have
+explicit written authorization to monitor — your own home network, a
+lab environment, or an isolated virtual network you control (e.g. a
+few VMs on your own machine set up specifically for this project).
+Never point a packet capture at a shared network (school, workplace,
+public Wi-Fi) without explicit authorization from whoever administers
+it; doing so can violate policy or law regardless of good intent. This
+is standard practice for any network security project and worth a
+one-line acknowledgment in your Chapter 3 methodology.
+
+WHY THIS ISN'T A PURE "CLOUD-HOSTED" PIPELINE — READ THIS SECOND
+------------------------------------------------------------------------
+Real packet capture requires access to an actual network interface —
+something Render (or any shared cloud host) fundamentally cannot give
+you, since you don't own the underlying network hardware there. This
+system is therefore split into two parts:
+  1. A CAPTURE AGENT that runs on a machine with real network access
+     (your own laptop, or a VM you control) — this is the one
+     legitimately unavoidable "local install," since there's no cloud
+     substitute for actually seeing real packets
+  2. A CLOUD-HOSTED BACKEND + DASHBOARD (Node.js on Render, MongoDB
+     Atlas) that receives parsed traffic data from the capture agent,
+     runs detection logic, stores results, and serves the real-time
+     dashboard
+Design it this way rather than trying to force packet capture into a
+shared cloud host, which isn't technically possible in the first
+place.
+
+HOW TO USE THIS FILE
+---------------------
+Paste the "MASTER PROMPT" section into Codex/OpenCode (or Claude Code)
+as your first instruction, then build in the phases under "BUILD
+ORDER" — one phase at a time, testing before moving on. Get real
+traffic capture and parsing working standalone BEFORE building
+detection rules or a dashboard on top of it.
+
+========================================================================
+MASTER PROMPT (paste this in)
+========================================================================
+
+You are building "NetSentry" — a real-time network traffic analysis
+and intrusion detection monitoring system for a Nigerian polytechnic
+HND final year project, using Node.js and MongoDB throughout. A
+capture agent monitors network traffic on an authorized network,
+parses it into flow-level records (not raw packet storage — see FLOW
+AGGREGATION below), and forwards them to a cloud-hosted Node.js
+backend that runs both signature-based and anomaly-based detection,
+stores results, generates alerts for suspicious activity, and presents
+everything on a real-time interactive dashboard. Follow the LAWFUL USE
+NOTE above without exception. Build incrementally: capture and parsing
+first (verified against real traffic), then detection rules, then
+alerting, then the dashboard. Confirm each phase works before moving
+to the next.
+
+PROJECT GOAL
+-------------
+Give network administrators continuous visibility into network
+traffic behavior and automatic detection of unauthorized access
+attempts, suspicious activity, and abnormal traffic patterns —
+combining known-signature detection (recognizable attack patterns)
+with statistical anomaly detection (deviations from a learned normal
+baseline), surfaced through alerts and an interactive dashboard, with
+logs retained for later investigation.
+
+FLOW AGGREGATION — WHY WE DON'T STORE EVERY RAW PACKET
+-------------------------------------------------------------
+Storing every individual packet is how real-world monitoring tools
+used to work and quickly becomes a storage/performance problem even
+at modest traffic volumes. Instead, aggregate packets into FLOW
+RECORDS — the same approach real NetFlow/IPFIX-based monitoring uses:
+group packets by the 5-tuple (source IP, destination IP, source port,
+destination port, protocol) within a time window, and store one flow
+record summarizing packet count, byte count, first/last seen
+timestamps, and TCP flags observed, rather than one document per
+packet. This is both more scalable and a more realistic architectural
+choice to defend — say so explicitly in Chapter 3.
+
+CAPTURE APPROACH — TWO OPTIONS, USE OPTION A AS YOUR DEFAULT
+------------------------------------------------------------------
+Option A (RECOMMENDED — simpler, more reliable, use this by default):
+  - Use `tcpdump` (or Wireshark's `dumpcap`) directly to capture live
+    traffic into ROTATING .pcap files (e.g. a new file every 10-30
+    seconds, using tcpdump's `-G`/`-W` rotation flags) — these are
+    mature, battle-tested capture tools, and you don't need to fight
+    with native Node bindings to get reliable capture
+  - A small Node.js "ingestion watcher" (`chokidar` or `fs.watch`)
+    watches the capture directory, and as each rotated .pcap file is
+    finalized, parses it using a PURE-JAVASCRIPT pcap parser (e.g.
+    `pcap-parser` or `node-pcap-parser` — no native libpcap binding
+    required for the PARSING step, only the initial capture step
+    which tcpdump itself already handles)
+  - This gives you "real-time" in the practical sense of "processed
+    within a rotation-interval's worth of latency" — document this
+    honestly as your system's actual real-time granularity, rather
+    than claiming packet-by-packet instant processing
+Option B (more advanced, optional, requires root/administrator
+privileges and native compilation):
+  - Direct live capture within Node using the `cap` package (native
+    libpcap/Npcap bindings) for genuine packet-by-packet streaming
+  - Only pursue this if Option A's latency isn't acceptable for your
+    demo and you're comfortable with native dependency installation —
+    document clearly which option you used and why
+
+FOLDER STRUCTURE
+------------------
+netsentry/
+  capture-agent/
+    capture.sh                 (tcpdump invocation with rotation flags
+                                  — runs on the machine with real
+                                  network access)
+    ingest.js                   (Node watcher: detects new .pcap
+                                  files, parses them, forwards flow
+                                  records to the cloud backend's
+                                  ingestion API)
+  backend/
+    src/
+      config/            (db.js, env.js)
+      models/             (FlowRecord.js, Alert.js, BlacklistedIp.js,
+                             WhitelistedIp.js, BaselineStat.js,
+                             CaptureSession.js, User.js, AuditLog.js)
+      controllers/
+      routes/
+      services/
+        detectionEngine/
+          signatureRules.js      (port scan, SYN flood, ICMP flood,
+                                    blacklisted IP match, suspicious
+                                    payload pattern matching on
+                                    unencrypted traffic)
+          anomalyDetection.js      (rolling baseline mean/stddev per
+                                    host, flag statistical deviations)
+        alertService.js
+        auditService.js
+      sockets/            (socketHandlers.js)
+      middleware/         (auth.js, rbac.js, rateLimit.js)
+      server.js
+    package.json
+    .env.example
+  frontend/
+    src/
+      components/
+      pages/
+      hooks/             (useSocket.js, useFlows.js, useAlerts.js)
+      services/api.js
+    package.json
+  README.md
+
+DATABASE COLLECTIONS (MongoDB)
+------------------------------------
+captureSessions      (tracks each ingested .pcap file — prevents
+                       double-processing)
+  _id, fileName (unique), capturedFrom, capturedAtStart,
+  capturedAtEnd, packetCount, processedAt, ingestionLagSeconds
+  (processedAt - capturedAtEnd — a genuinely useful system-health
+  metric showing whether ingestion is keeping up with capture)
+
+flowRecords
+  _id, srcIp, dstIp, srcPort, dstPort, protocol: "tcp"|"udp"|"icmp"|
+  "other", packetCount, byteCount, tcpFlagsObserved: [string] (e.g.
+  ["SYN","SYN-ACK","FIN"] — useful for SYN-flood detection),
+  firstSeenAt, lastSeenAt (both from PACKET CAPTURE timestamps, not
+  Node processing time — see EDGE CASES on why), captureSessionId
+  (ref: captureSessions)
+
+alerts
+  _id, type: "port_scan"|"syn_flood"|"icmp_flood"|"blacklisted_ip"|
+  "anomalous_volume"|"suspicious_payload", sourceIp, targetIp,
+  targetPort (nullable), severity: "critical"|"high"|"medium"|"low",
+  detectedAt, relatedFlowIds: [ObjectId] (ref: flowRecords),
+  ruleTriggered (human-readable description of exactly what
+  threshold/pattern fired), status: "open"|"acknowledged"|"resolved"|
+  "false_positive", acknowledgedByUserId (ref: users, nullable),
+  resolvedAt (nullable), analystNote (nullable — filled in when
+  marking resolved/false_positive, for future investigation reference)
+
+blacklistedIps
+  _id, ipAddress (unique), reason, addedByUserId (ref: users),
+  addedAt
+
+whitelistedIps          (suppresses false-positive-prone alerts for
+                          known-safe hosts — see EDGE CASES)
+  _id, ipAddress (unique), reason, addedByUserId (ref: users),
+  addedAt
+
+baselineStats         (rolling per-host statistics for anomaly
+                       detection)
+  _id, hostIp, metric: "packetsPerMinute"|"distinctPortsContacted"|
+  "bytesPerMinute", rollingMean, rollingStdDev, sampleCount,
+  windowStart, windowEnd, updatedAt
+
+users
+  _id, name, email (unique), passwordHash, role: "admin"|"analyst",
+  createdAt
+
+auditLogs
+  _id, actorUserId (ref: users), action (e.g. "alert_resolved",
+  "ip_blacklisted", "ip_whitelisted", "rule_threshold_changed"),
+  targetType, targetId, timestamp, details (mixed/JSON)
+
+Indexes to create in MongoDB Atlas:
+  - captureSessions.fileName (unique) — the core idempotent-ingestion
+    guard
+  - flowRecords: compound index on (srcIp, firstSeenAt) and on
+    (dstIp, dstPort, firstSeenAt) for fast detection-rule queries
+    (e.g. "how many distinct destination ports has this source IP
+    contacted in the last 60 seconds")
+  - alerts: compound index on (status, detectedAt) and on (sourceIp,
+    type)
+  - blacklistedIps.ipAddress (unique), whitelistedIps.ipAddress
+    (unique)
+  - baselineStats: compound index on (hostIp, metric)
+
+CORE FEATURES — COVER EVERY SCENARIO BELOW
+----------------------------------------------
+
+1. CAPTURE & INGESTION
+   - `capture.sh` runs tcpdump with file rotation on the monitored
+     interface (document exactly which interface/network you're
+     authorized to monitor in Chapter 3, per the LAWFUL USE NOTE)
+   - `ingest.js` watches for newly-rotated, complete .pcap files,
+     parses each with a pure-JS pcap parser, aggregates packets into
+     flow records (per FLOW AGGREGATION above), and POSTs them to the
+     backend's ingestion endpoint in a batch
+   - Track every processed file in `captureSessions` BEFORE marking it
+     complete, so a restart of the ingestion watcher never
+     re-processes (and double-counts) an already-ingested file
+   - Use packet capture timestamps (from the pcap file itself) as the
+     canonical `firstSeenAt`/`lastSeenAt`, not the time Node happens
+     to process the file — this keeps detected-event timestamps
+     accurate even if ingestion falls behind
+
+2. SIGNATURE-BASED DETECTION (signatureRules.js)
+   - PORT SCAN: flag a source IP that contacts an unusually high
+     number of DISTINCT destination ports on one or more hosts within
+     a short rolling window (e.g. more than N distinct ports in 60
+     seconds — make N configurable) — classic reconnaissance pattern
+   - SYN FLOOD: flag a source IP generating a high rate of SYN packets
+     without corresponding completed handshakes (SYN present in
+     `tcpFlagsObserved` but no matching SYN-ACK/ACK completion pattern
+     for that flow) within a short window
+   - ICMP FLOOD: flag a source IP generating an abnormally high volume
+     of ICMP packets to one or more targets in a short window
+   - BLACKLISTED IP: flag any flow where the source OR destination IP
+     matches an entry in `blacklistedIps` — instant match, no
+     threshold needed
+   - SUSPICIOUS PAYLOAD (unencrypted traffic only — see EDGE CASES on
+     encryption): for plaintext HTTP traffic specifically, pattern-
+     match request content against a small curated list of common
+     attack signatures (e.g. SQL injection markers like `' OR '1'='1`,
+     basic XSS markers like `<script>`) — keep this feature explicitly
+     scoped to unencrypted HTTP, and don't claim it works on HTTPS
+   - WHITELIST CHECK: before creating any alert, check whether the
+     source IP is in `whitelistedIps` — if so, suppress the alert (but
+     still log the underlying flow data) to avoid false-positive noise
+     from known-safe high-traffic hosts (e.g. your own dev machine
+     doing legitimate rapid connections)
+
+3. ANOMALY-BASED DETECTION (anomalyDetection.js)
+   - Maintain a rolling baseline (mean + standard deviation) per host
+     for metrics like packets-per-minute and distinct-ports-contacted,
+     updated incrementally as new flow records arrive
+   - Flag a host whose CURRENT value for a metric exceeds
+     `rollingMean + k * rollingStdDev` (k configurable, e.g. 3) as a
+     statistical anomaly — this catches abnormal patterns that don't
+     match a specific known signature
+   - Require a minimum sample count before a host's baseline is
+     considered "established" — don't flag anomalies against a
+     baseline built from only a handful of data points (this produces
+     unreliable/noisy results)
+
+4. ALERTING
+   - Every triggered rule (signature or anomaly) creates an `alerts`
+     document with a human-readable `ruleTriggered` description (not
+     just an opaque rule ID — an analyst reading this later needs to
+     understand what fired without cross-referencing code)
+   - Real-time push to the dashboard via Socket.io the moment an alert
+     is created
+   - Analysts/admins can acknowledge, resolve, or mark an alert
+     "false_positive" (with an optional note) — marking false_positive
+     is a genuinely useful workflow signal distinct from "resolved"
+     (resolved means "real issue, now handled"; false_positive means
+     "the detection was wrong, tune the rule")
+
+5. DASHBOARD (real-time via Socket.io)
+   - Live alert feed as they're generated, filterable by
+     type/severity/status
+   - Flow explorer: browse/search recent flow records by source/
+     destination IP, port, protocol
+   - Top talkers view: hosts generating the most traffic/most alerts
+     over a selectable period
+   - Blacklist/whitelist management (admin)
+   - Ingestion health indicator (from `captureSessions.
+     ingestionLagSeconds`) — shows whether the pipeline is keeping up
+     with capture in real time, a genuinely useful operational signal
+     worth surfacing prominently
+
+6. LOGGING & AUDIT
+   - Every alert-status change and blacklist/whitelist edit logged to
+     `auditLogs` via a single `logAction()` helper, never scattered
+     inline calls
+   - Retained flow records and alerts serve as the abstract's stated
+     "logs for future investigation and security analysis"
+
+EDGE CASES TO EXPLICITLY HANDLE
+------------------------------------
+  - ENCRYPTED TRAFFIC: HTTPS/TLS-encrypted payloads cannot be
+    inspected for suspicious content without TLS termination/
+    interception, which is out of scope, ethically sensitive, and
+    often against policy to attempt without explicit authorization —
+    state this plainly as an honest, inherent limitation rather than
+    a gap to gloss over. The system can still see and analyze
+    METADATA for encrypted flows (source/destination IP, port, packet
+    size/timing, and the SNI hostname visible in an unencrypted TLS
+    ClientHello) even when it can't see payload content — document
+    this distinction clearly
+  - A legitimate high-connection-rate host (a web crawler, a load
+    test, a VPN client cycling ports) triggers a false port-scan/
+    anomaly alert -> the whitelist mechanism exists specifically for
+    this; document the tradeoff (whitelisting suppresses detection
+    for that host entirely, so use it deliberately, not as a blanket
+    fix)
+  - Same .pcap file processed twice (ingestion watcher restarted
+    mid-run) -> `captureSessions.fileName` unique index plus a
+    check-before-process guard prevents double-counting
+  - Ingestion falls behind the capture rate during a traffic spike ->
+    `ingestionLagSeconds` surfaces this on the dashboard rather than
+    silently degrading; detection on delayed data is still valid, just
+    late — communicate that lag honestly rather than pretending
+    everything is instantaneous
+  - IPv6, ARP, or other less-common protocols in the capture -> scope
+    the base implementation to IPv4 TCP/UDP/ICMP (the common case for
+    a final year project) and explicitly note broader protocol
+    support as future work rather than silently dropping/mishandling
+    packets without saying so
+  - A brand-new host's baseline hasn't accumulated enough samples yet
+    -> per section 3, don't flag anomalies against an under-sampled
+    baseline; show the host's status as "baseline still establishing"
+    rather than a false anomaly flag or a silently-skipped host
+  - Blacklist and whitelist entries conflict for the same IP (an IP is
+    on both by mistake) -> whitelist should take precedence to avoid
+    accidentally sirening on your own trusted infrastructure, but this
+    conflict should be surfaced/flagged to an admin, not silently
+    resolved without anyone knowing it happened
+
+API/ROUTES (high level)
+--------------------------
+POST   /api/ingest/flows                     (capture agent -> backend,
+                                               protected by a shared
+                                               secret/API key, not open
+                                               to the public internet)
+GET    /api/flows                               (filterable: srcIp,
+                                                  dstIp, protocol,
+                                                  range)
+GET    /api/alerts                                (filterable: type,
+                                                    severity, status)
+PATCH  /api/alerts/:id/acknowledge
+PATCH  /api/alerts/:id/resolve
+PATCH  /api/alerts/:id/false-positive
+GET    /api/blacklist
+POST   /api/blacklist
+DELETE /api/blacklist/:id
+GET    /api/whitelist
+POST   /api/whitelist
+DELETE /api/whitelist/:id
+GET    /api/dashboard/top-talkers                  (query: range)
+GET    /api/dashboard/ingestion-health
+GET    /api/audit-logs
+
+Socket.io events (server -> client):
+  - `flow:ingested` (batch summary)
+  - `alert:triggered` (alert)
+  - `alert:statusChanged` (alert)
+
+ENVIRONMENT VARIABLES (.env.example)
+-----------------------------------------
+MONGODB_URI=
+JWT_SECRET=
+INGESTION_API_KEY=                  (shared secret the capture agent
+                                       must send when POSTing flow
+                                       data — this endpoint should
+                                       never be publicly writable
+                                       without it)
+PORT=
+CORS_ALLOWED_ORIGIN=
+
+BUILD ORDER (build in this exact order, one phase at a time)
+------------------------------------------------------------------
+Phase 1: Set up the capture agent on a machine you're authorized to
+         monitor — tcpdump with rotation working, producing real
+         .pcap files; verify these open correctly in Wireshark before
+         any parsing code exists
+Phase 2: `ingest.js` — pure-JS pcap parsing, flow aggregation into the
+         flowRecords shape, tested against your real captured files
+         (still no backend yet — just confirm parsing/aggregation
+         logic produces sensible output)
+Phase 3: Express backend scaffold + MongoDB connection +
+         `POST /api/ingest/flows` receiving real flow batches from
+         Phase 2's output, with `captureSessions` idempotency guard
+Phase 4: signatureRules.js — port scan, SYN flood, ICMP flood,
+         blacklisted IP matching, whitelist suppression; test each
+         rule against deliberately-generated traffic (e.g. run a real
+         port scan against your own test VM with `nmap` to produce
+         genuine detectable traffic)
+Phase 5: anomalyDetection.js — rolling baseline computation, deviation
+         flagging, minimum-sample-count guard
+Phase 6: alertService.js + Socket.io wiring for real-time alert push
+Phase 7: Suspicious-payload pattern matching for unencrypted HTTP
+         traffic specifically
+Phase 8: Auth (JWT) + RBAC (admin/analyst) + auditLogs wiring
+Phase 9: React frontend — live alert feed, flow explorer, top-talkers
+         view, blacklist/whitelist management, ingestion health
+         indicator
+Phase 10: Full edge-case hardening pass, deployment of the backend to
+          Render + MongoDB Atlas (the capture agent stays on your own
+          authorized machine, per the WHY THIS ISN'T A PURE
+          "CLOUD-HOSTED" PIPELINE note)
+
+Do not move to the next phase until the current one is fully working
+and testable end-to-end — Phases 1-2 especially must be verified
+against REAL captured traffic before any detection logic is built on
+top of them.
+
+========================================================================
+STEP-BY-STEP EXECUTION GUIDE (for you, the developer)
+========================================================================
+
+1. SET UP YOUR CAPTURE ENVIRONMENT FIRST (before any Node code)
+   - A machine/VM you own and are authorized to monitor traffic on
+     (your own laptop's network interface is the simplest starting
+     point)
+   - Install tcpdump (usually pre-installed on Linux/macOS; use
+     Wireshark's dumpcap on Windows) and Wireshark for manual
+     inspection/verification
+   - Test manual rotating capture: `tcpdump -i <interface> -G 30 -W 10
+     -w capture_%Y%m%d_%H%M%S.pcap` (adjust interface name and
+     rotation settings), confirm files are produced and openable in
+     Wireshark
+
+2. SET UP MONGODB + BACKEND ACCOUNTS
+   - MongoDB Atlas cluster (free tier)
+   - Render account for the backend + Vercel for the frontend
+
+3. INITIALIZE THE PROJECTS
+   - Capture agent: `npm init -y` in capture-agent/,
+     `npm install pcap-parser chokidar axios dotenv`
+   - Backend: `npm init -y` in backend/, `npm install express mongodb
+     socket.io jsonwebtoken bcrypt express-rate-limit dotenv cors`
+   - Frontend: `npm create vite@latest frontend -- --template react`,
+     install Tailwind + socket.io-client + axios
+
+4. FEED PHASE 1 OF THE MASTER PROMPT TO CODEX/OPENCODE
+   Phase 1 is largely manual capture-tool setup — verify real .pcap
+   files are being produced before writing any parsing code.
+
+5. WORK THROUGH PHASES 2–10 SEQUENTIALLY
+   Generate REAL detectable traffic for testing — e.g. run `nmap` port
+   scans against a test VM you control, or simple traffic-generation
+   scripts, to produce genuine signature-matching traffic rather than
+   only ever testing against quiet, uneventful capture files.
+
+6. WRITE YOUR FIVE CHAPTERS ALONGSIDE THE BUILD
+   - Chapter 1: Introduction — the growth of digital communication/
+     internet-based services and the corresponding rise of
+     unauthorized access attempts and abnormal traffic as institutional
+     risks, objectives, scope, significance
+   - Chapter 2: Literature Review — signature-based vs anomaly-based
+     intrusion detection (this maps directly onto your two detection
+     engines — a clean, textbook-aligned structure), NetFlow/flow-based
+     monitoring vs full packet capture, prior IDS tools (Snort, Suricata,
+     Zeek) as points of comparison and inspiration
+   - Chapter 3: Methodology & System Design — SDLC model used, your
+     lawful-use/authorized-network statement, system architecture
+     diagram (capture agent -> ingestion -> [signature engine +
+     anomaly engine] -> MongoDB -> Socket.io -> React dashboard),
+     sequence diagram for the capture-to-alert flow, your flow-
+     aggregation rationale, your encrypted-traffic-limitation
+     rationale, document-relationship diagram from the schema above
+   - Chapter 4: Implementation & Testing — screenshots of the live
+     dashboard, a demonstrated real port scan (via `nmap` against your
+     own test VM) correctly detected and alerted, a demonstrated
+     blacklisted-IP match, a demonstrated anomaly detection against a
+     traffic-generation script, your ingestion-lag metric under a
+     traffic spike
+   - Chapter 5: Summary, Conclusion, Recommendations — be candid about
+     real limitations (no encrypted-payload inspection, IPv4/TCP/UDP/
+     ICMP scope rather than full protocol coverage, flow-rotation-
+     interval latency rather than instant packet-level real-time,
+     single-network-segment monitoring rather than distributed/
+     multi-site) — a network security project with an honest
+     limitations section reads as far more credible than one claiming
+     to catch everything
+
+7. TESTING CHECKLIST — RUN THESE SCENARIOS AND SCREENSHOT THE RESULTS
+   - Run a real `nmap` port scan against a test VM you control while
+     capture is running -> confirm a port_scan alert fires with a
+     sensible `ruleTriggered` description
+   - Add that scanning IP to the whitelist, repeat the scan -> confirm
+     no alert fires (suppressed), while the underlying flow data is
+     still recorded
+   - Add a known-bad IP to the blacklist, generate traffic to/from it
+     -> confirm an instant blacklisted_ip alert
+   - Generate a burst of traffic well above a host's established
+     baseline -> confirm an anomalous_volume alert fires, and confirm
+     it does NOT fire for a host with too few samples yet
+   - Restart the ingestion watcher mid-run and let it reprocess the
+     capture directory -> confirm already-processed files are skipped,
+     not double-counted
+   - Deliberately generate plaintext HTTP traffic containing a known
+     test SQLi-style string -> confirm the suspicious_payload rule
+     fires; confirm it correctly does NOT attempt to inspect HTTPS
+     traffic content
+   - Mark an alert "false_positive" with a note -> confirm it's
+     distinguishable from "resolved" in the dashboard and audit log
+
+========================================================================
+NOTES
+========================================================================
+- The signature-based vs anomaly-based split is your cleanest,
+  most textbook-aligned piece of design — structure your Chapter 2
+  literature review around exactly this distinction, since it maps
+  directly onto your two detection engines.
+- Flow aggregation (not raw packet storage) is a genuine, defensible
+  scalability decision — be ready to explain why storing every packet
+  doesn't scale and how flow records solve this, the same way real
+  NetFlow-based monitoring does.
+- Your honest acknowledgment that encrypted traffic can't be
+  content-inspected is one of the strongest, most credible statements
+  you can make in Chapter 5 — every real IDS has this exact limitation,
+  and pretending otherwise is an easy, visible gap for an examiner
+  with any security background to catch.
+- The capture agent is the one piece of this project that genuinely
+  cannot run purely in the cloud — say so plainly rather than trying
+  to force an architecture that doesn't fit the problem.
+========================================================================
