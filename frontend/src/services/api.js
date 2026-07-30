@@ -90,4 +90,9 @@ export function getAuditLogs() {
   return api.get('/api/audit-logs').then(r => r.data);
 }
 
+export function seedDemoData() {
+  const key = import.meta.env.VITE_INGESTION_KEY || 'dev-ingestion-key';
+  return api.post('/api/demo/seed', {}, { headers: { 'X-Ingestion-Key': key } }).then(r => r.data);
+}
+
 export default api;
