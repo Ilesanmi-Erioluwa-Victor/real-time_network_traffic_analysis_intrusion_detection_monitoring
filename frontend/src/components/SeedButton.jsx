@@ -1,22 +1,17 @@
 import { useState } from 'react';
+import { seedData } from '../services/api';
 
-export default function SeedButton({ apiBase }) {
+export default function SeedButton() {
   const [loading, setLoading] = useState(false);
 
   async function handleSeed() {
     setLoading(true);
     try {
-      const key = import.meta.env.VITE_INGESTION_KEY || 'dev-ingestion-key';
-      const res = await fetch(`${apiBase || ''}/api/seed/seed`, {
-        method: 'POST',
-        headers: { 'x-ingestion-key': key }
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Seed failed');
+      const data = await seedData();
       alert(`Data seeded: ${data.totalFlows} flows across ${data.sessions.length} sessions`);
       window.location.reload();
     } catch (err) {
-      alert('Failed to seed data: ' + err.message);
+      alert('Failed to seed data: ' + (err.response?.data?.error || err.message));
     } finally {
       setLoading(false);
     }

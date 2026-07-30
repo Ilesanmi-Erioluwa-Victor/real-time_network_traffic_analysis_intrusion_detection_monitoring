@@ -29,7 +29,7 @@ export default function Dashboard() {
         </span>
       </div>
 
-      <SeedButton apiBase="" />
+      <SeedButton />
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div className="bg-slate-800 rounded-lg border border-slate-700 p-4">

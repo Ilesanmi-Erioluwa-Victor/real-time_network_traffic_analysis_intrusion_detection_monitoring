@@ -32,7 +32,7 @@ export default function AuditPage() {
                 </p>
               )}
               {log.details && Object.keys(log.details).length > 0 && (
-                <pre className="text-xs text-slate-600 mt-1">{JSON.stringify(log.details, null, 2)}</pre>
+                <pre className="text-xs text-slate-600 mt-1 overflow-x-auto">{JSON.stringify(log.details, null, 2)}</pre>
               )}
             </div>
           ))}

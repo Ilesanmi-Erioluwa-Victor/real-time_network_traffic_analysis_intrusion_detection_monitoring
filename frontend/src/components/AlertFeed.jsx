@@ -37,17 +37,19 @@ export default function AlertFeed({ alerts, onAcknowledge, onResolve, onFalsePos
           </div>
 
           {alert.status === 'open' && (
-            <div className="mt-3 flex items-center gap-2">
+            <div className="mt-3 flex flex-wrap items-center gap-2">
               <input
                 type="text"
                 placeholder="Optional note..."
                 value={note[alert._id] || ''}
                 onChange={e => setNote(prev => ({ ...prev, [alert._id]: e.target.value }))}
-                className="flex-1 px-2 py-1 text-xs bg-slate-900 border border-slate-600 rounded text-slate-200 placeholder-slate-500"
+                className="flex-1 min-w-[120px] px-2 py-1 text-xs bg-slate-900 border border-slate-600 rounded text-slate-200 placeholder-slate-500"
               />
-              <button onClick={() => handleAction(alert._id, onAcknowledge)} className="px-2 py-1 text-xs bg-blue-700 hover:bg-blue-600 rounded text-white">Acknowledge</button>
-              <button onClick={() => handleAction(alert._id, onResolve)} className="px-2 py-1 text-xs bg-green-700 hover:bg-green-600 rounded text-white">Resolve</button>
-              <button onClick={() => handleAction(alert._id, onFalsePositive)} className="px-2 py-1 text-xs bg-slate-600 hover:bg-slate-500 rounded text-white">False Positive</button>
+              <div className="flex gap-1">
+                <button onClick={() => handleAction(alert._id, onAcknowledge)} className="px-2 py-1 text-xs bg-blue-700 hover:bg-blue-600 rounded text-white">Acknowledge</button>
+                <button onClick={() => handleAction(alert._id, onResolve)} className="px-2 py-1 text-xs bg-green-700 hover:bg-green-600 rounded text-white">Resolve</button>
+                <button onClick={() => handleAction(alert._id, onFalsePositive)} className="px-2 py-1 text-xs bg-slate-600 hover:bg-slate-500 rounded text-white">False Positive</button>
+              </div>
             </div>
           )}
 

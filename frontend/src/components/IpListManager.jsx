@@ -47,9 +47,9 @@ export default function IpListManager({ title, fetchItems, addItem, removeItem, 
     <div>
       <h3 className="text-lg font-medium text-slate-200 mb-4">{title}</h3>
 
-      <form onSubmit={handleAdd} className="flex gap-2 mb-4">
-        <input placeholder="IP Address" value={ip} onChange={e => setIp(e.target.value)} required className="flex-1 px-3 py-2 bg-slate-800 border border-slate-600 rounded text-sm text-slate-200 placeholder-slate-500" />
-        <input placeholder="Reason" value={reason} onChange={e => setReason(e.target.value)} className="flex-1 px-3 py-2 bg-slate-800 border border-slate-600 rounded text-sm text-slate-200 placeholder-slate-500" />
+      <form onSubmit={handleAdd} className="flex flex-wrap gap-2 mb-4">
+        <input placeholder="IP Address" value={ip} onChange={e => setIp(e.target.value)} required className="flex-1 min-w-[140px] px-3 py-2 bg-slate-800 border border-slate-600 rounded text-sm text-slate-200 placeholder-slate-500" />
+        <input placeholder="Reason" value={reason} onChange={e => setReason(e.target.value)} className="flex-1 min-w-[140px] px-3 py-2 bg-slate-800 border border-slate-600 rounded text-sm text-slate-200 placeholder-slate-500" />
         <button type="submit" className="px-4 py-2 bg-cyan-700 hover:bg-cyan-600 rounded text-sm text-white">Add</button>
       </form>
 

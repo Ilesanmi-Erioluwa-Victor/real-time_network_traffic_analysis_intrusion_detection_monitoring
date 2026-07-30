@@ -18,8 +18,8 @@ export default function AlertsPage() {
     <div>
       <h2 className="text-xl font-bold text-white mb-4">Alerts</h2>
 
-      <div className="flex gap-2 mb-4">
-        <select value={localFilters.type} onChange={e => setLocalFilters(p => ({ ...p, type: e.target.value }))} className="px-3 py-2 bg-slate-800 border border-slate-600 rounded text-sm text-slate-200">
+      <div className="flex flex-wrap gap-2 mb-4">
+        <select value={localFilters.type} onChange={e => setLocalFilters(p => ({ ...p, type: e.target.value }))} className="px-3 py-2 bg-slate-800 border border-slate-600 rounded text-sm text-slate-200 min-w-0">
           <option value="">All Types</option>
           <option value="port_scan">Port Scan</option>
           <option value="syn_flood">SYN Flood</option>
