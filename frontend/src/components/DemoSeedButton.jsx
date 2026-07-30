@@ -33,7 +33,7 @@ export default function DemoSeedButton({ onComplete }) {
           disabled={loading}
           className="px-4 py-2 bg-purple-700 hover:bg-purple-600 disabled:bg-slate-700 rounded text-sm text-white font-medium transition-colors"
         >
-          {loading ? 'Generating...' : 'Generate Demo Data'}
+          {loading ? 'Generating...' : 'Generate Data'}
         </button>
       </div>
 
