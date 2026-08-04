@@ -1,7 +1,6 @@
 const { Router } = require('express');
 const env = require('../config/env');
 const { ingestFlows } = require('../controllers/ingestionController');
-const { ingestionLimiter } = require('../middleware/rateLimit');
 
 const router = Router();
 
@@ -13,6 +12,6 @@ function ingestionAuth(req, res, next) {
   next();
 }
 
-router.post('/flows', ingestionLimiter, ingestionAuth, ingestFlows);
+router.post('/flows', ingestionAuth, ingestFlows);
 
 module.exports = router;

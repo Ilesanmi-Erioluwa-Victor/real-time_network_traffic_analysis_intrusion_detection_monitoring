@@ -4,7 +4,6 @@ const cors = require('cors');
 const env = require('./config/env');
 const { connectDB, closeDB } = require('./config/db');
 const { initSocketIO } = require('./sockets/socketHandlers');
-const { apiLimiter } = require('./middleware/rateLimit');
 
 const ingestionRoutes = require('./routes/ingestionRoutes');
 const flowRoutes = require('./routes/flowRoutes');
@@ -23,7 +22,6 @@ initSocketIO(server);
 
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
-app.use(apiLimiter);
 
 app.use('/api/ingest', ingestionRoutes);
 app.use('/api/flows', flowRoutes);
