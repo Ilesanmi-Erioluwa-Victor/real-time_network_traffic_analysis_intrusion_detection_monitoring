@@ -11,7 +11,7 @@ import SeedButton from '../components/SeedButton';
 export default function Dashboard() {
   const { alerts: liveAlerts, connected } = useSocket();
   const [summary, setSummary] = useState(null);
-  const { alerts: fetchedAlerts, loading, loadMore, hasMore, total } = useAlerts();
+  const { alerts: fetchedAlerts, loading, loadMore, hasMore, total, acknowledge, resolve, markFP } = useAlerts();
 
   useEffect(() => {
     getAlertSummary().then(setSummary).catch(() => {});
@@ -59,7 +59,7 @@ export default function Dashboard() {
           <h3 className="text-sm font-medium text-slate-400">Recent Alerts</h3>
           {total > 0 && <span className="text-xs text-slate-500">{displayAlerts.length} of {total}</span>}
         </div>
-        <AlertFeed alerts={displayAlerts} />
+        <AlertFeed alerts={displayAlerts} onAcknowledge={acknowledge} onResolve={resolve} onFalsePositive={markFP} />
         {hasMore && (
           <div className="text-center mt-4">
             <button onClick={loadMore} disabled={loading} className="px-6 py-2 bg-slate-700 hover:bg-slate-600 disabled:bg-slate-800 rounded text-sm text-slate-300 transition-colors">
